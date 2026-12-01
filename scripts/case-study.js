@@ -120,11 +120,11 @@ function initCaseStudyImageZoom() {
   });
 }
 
-/* ─── Gallery with crossfade ───────────────────────────── */
+/* ─── Case study gallery ───────────────────────────────── */
 function initCaseStudyGalleries() {
   const galleries = document.querySelectorAll("[data-case-gallery]");
   galleries.forEach((gallery) => {
-    const image   = gallery.querySelector("[data-gallery-image]");
+    let image     = gallery.querySelector("[data-gallery-image]");
     const caption = gallery.querySelector("[data-gallery-caption]");
     const prev    = gallery.querySelector("[data-gallery-prev]");
     const next    = gallery.querySelector("[data-gallery-next]");
@@ -143,26 +143,36 @@ function initCaseStudyGalleries() {
     catch (e) { return; }
     if (!Array.isArray(slides) || slides.length === 0) return;
 
-    let galleryIndex = 0;
+    let displayedIndex = 0;
+    let requestedIndex = 0;
+    let requestId = 0;
     let activeTimer = null;
-    let transitioning = false;
 
-    function renderSlide(index) {
-      if (transitioning) return;
-      transitioning = true;
-      const newIndex = (index + slides.length) % slides.length;
+    async function showSlide(offset) {
+      requestedIndex = (requestedIndex + offset + slides.length) % slides.length;
+      const index = requestedIndex;
+      const id = ++requestId;
+      if (index === displayedIndex) return;
 
-      // Crossfade out
-      image.classList.add("is-fading");
-      setTimeout(() => {
-        galleryIndex = newIndex;
-        const slide = slides[galleryIndex];
-        image.src = slide.src;
-        image.alt = slide.alt;
-        caption.innerHTML = `<strong>${slide.title}</strong>${slide.desc}`;
-        image.classList.remove("is-fading");
-        transitioning = false;
-      }, 300);
+      const slide = slides[index];
+      const nextImage = image.cloneNode(false);
+      nextImage.src = slide.src;
+      nextImage.alt = slide.alt;
+
+      try {
+        await nextImage.decode();
+      } catch {
+        if (id === requestId) requestedIndex = displayedIndex;
+        return;
+      }
+
+      if (id !== requestId) return;
+      const title = document.createElement("strong");
+      title.textContent = slide.title;
+      image.replaceWith(nextImage);
+      image = nextImage;
+      displayedIndex = index;
+      caption.replaceChildren(title, document.createTextNode(slide.desc));
     }
 
     function pulseGallery() {
@@ -172,10 +182,9 @@ function initCaseStudyGalleries() {
     }
 
     gallery.classList.add("is-ready");
-    renderSlide(0);
 
-    prev.addEventListener("click", () => { renderSlide(galleryIndex - 1); pulseGallery(); });
-    next.addEventListener("click", () => { renderSlide(galleryIndex + 1); pulseGallery(); });
+    prev.addEventListener("click", () => { showSlide(-1); pulseGallery(); });
+    next.addEventListener("click", () => { showSlide(1); pulseGallery(); });
 
     // Touch swipe support for mobile
     let touchStartX = 0;
@@ -189,8 +198,8 @@ function initCaseStudyGalleries() {
       const dy = e.changedTouches[0].clientY - touchStartY;
       // Only trigger if horizontal swipe is dominant and long enough
       if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        if (dx < 0) { renderSlide(galleryIndex + 1); pulseGallery(); }
-        else        { renderSlide(galleryIndex - 1); pulseGallery(); }
+        showSlide(dx < 0 ? 1 : -1);
+        pulseGallery();
       }
     }, { passive: true });
   });

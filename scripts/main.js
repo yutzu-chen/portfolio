@@ -99,17 +99,37 @@ const previewSlides = {
 };
 
 Object.entries(previewSlides).forEach(([name, slides]) => {
-  const image = document.getElementById(`${name}PreviewImage`);
+  let image = document.getElementById(`${name}PreviewImage`);
   const caption = document.getElementById(`${name}PreviewCaption`);
   const previous = document.getElementById(`${name}Prev`);
   const next = document.getElementById(`${name}Next`);
   if (!image || !caption || !previous || !next) return;
-  let index = 0;
-  function showSlide(offset) {
-    index = (index + offset + slides.length) % slides.length;
+  let displayedIndex = 0;
+  let requestedIndex = 0;
+  let requestId = 0;
+
+  async function showSlide(offset) {
+    requestedIndex = (requestedIndex + offset + slides.length) % slides.length;
+    const index = requestedIndex;
+    const id = ++requestId;
+    if (index === displayedIndex) return;
+
     const [src, alt, title, description] = slides[index];
-    image.src = src;
-    image.alt = alt;
+    const nextImage = image.cloneNode(false);
+    nextImage.src = src;
+    nextImage.alt = alt;
+
+    try {
+      await nextImage.decode();
+    } catch {
+      if (id === requestId) requestedIndex = displayedIndex;
+      return;
+    }
+
+    if (id !== requestId) return;
+    image.replaceWith(nextImage);
+    image = nextImage;
+    displayedIndex = index;
     caption.replaceChildren(Object.assign(document.createElement('strong'), { textContent: title }), document.createTextNode(description));
   }
   previous.addEventListener('click', () => showSlide(-1));
